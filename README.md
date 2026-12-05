@@ -41,11 +41,19 @@ The search uses a public API, so an internet connection is needed. Opening `inde
 
 ## Data flow
 
-1. `index.html` provides the search form, result area, and suggested-word buttons.
-2. `src/main.js` initializes the page, listens for form and suggestion clicks, shows loading state, and routes success or errors to the display functions.
-3. `src/api.js` builds the API URL, calls `fetch` with `async`/`await`, checks the HTTP response, parses JSON, and raises a clear error for network, API, or response-format failures.
-4. `src/dom.js` filters and maps the API response into display-ready word, pronunciation, meaning, and definition data. It creates and updates DOM elements for loading, results, no-results, and error states.
-5. API-provided text is added with `textContent` rather than interpreted as HTML.
+### Search and API request
+
+The search form and suggested-word buttons are defined in `index.html`. In `src/main.js`, submitting the form or clicking a button with a `data-word` value calls the same search handler. For a non-empty word, the handler disables the search button, marks the results area busy, and displays loading feedback before calling `fetchWord()` in `src/api.js`. A request ID ensures that a slower, earlier search cannot replace the results of a newer one.
+
+The API module trims the word, URL-encodes it, and appends it to the English entries endpoint (`https://api.dictionaryapi.dev/api/v2/entries/en/{word}`). The browser sends the request with `fetch` and an `Accept: application/json` header. A network failure becomes a connection error. For a non-successful HTTP response, the module tries to read the API's `title` and `message`; a 404 is treated as no results, while other HTTP failures are shown as errors. For a successful response, it parses JSON and checks that the result is an array. Unreadable JSON and non-array responses become errors too.
+
+### Normalize and render results
+
+`src/main.js` sends a non-empty response array to `showResults()` in `src/dom.js`. That function uses `map()` to shape each entry into a word, pronunciation, optional audio URL, and meanings with definitions and examples. It uses `filter()` to discard meaning values that are not objects, definitions without a non-empty definition string, meanings with no usable definitions, and entries with no usable meanings. Definition and example strings are trimmed. If an entry has no usable word string, the searched word is used instead.
+
+For pronunciation, the display code prefers a non-empty entry-level phonetic value, then uses the first non-empty phonetic text available. It uses the first non-empty audio URL from the phonetics when one is available; otherwise the corresponding text or audio control is omitted. Each usable entry becomes a word card, with meaning cards and definition lists beneath it. Example sentences appear when supplied.
+
+The display module creates DOM elements for loading, results, no-results, and error states. It uses `replaceChildren()` to replace the current contents of the results area when a search state changes, so results are rendered dynamically rather than embedded in the HTML. An empty API array, a 404, or a response with no usable meanings shows the no-results state; network, other HTTP, and response-format failures show the error state. API-provided display text is inserted with `textContent` or text nodes, not interpreted as HTML.
 
 ## Project structure
 
